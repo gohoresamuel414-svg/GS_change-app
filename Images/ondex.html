@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>al_sam</title>
+    <link rel="shortcut icon" href="./exchange_logo.jpg" />
+    <link rel="stylesheet" href="css/styles.css">
+  </head>
+  <body>
+    <header class="main-header">
+      <h1>Bienvenue sur le site d'échange de devises</h1>
+      <div class="subhead">Convertisseur simple — modes client / server</div>
+    </header>
+
+    <div class="container">
+      <section class="top-page" style="text-align:center;margin-bottom:14px;">
+        <div class="animated-text"><strong>Fiche d'échange de devise</strong></div>
+      </section>
+
+      <section class="form-section">
+        <!-- formulaire -->
+        <form name="f">
+          <fieldset>
+            <legend>Vos informations</legend>
+            <div class="form-grid">
+              <label for="name">Nom:</label>
+              <div class="field"><input type="text" id="name" placeholder="Entrez votre Nom"></div>
+
+              <label for="surname">Prénom:</label>
+              <div class="field"><input type="text" id="surname" placeholder="Entrez votre Prénom"></div>
+
+              <label for="tel">Numéro de téléphone:</label>
+              <div class="field" style="display:flex; gap:8px; align-items:center;">
+                <select name="countryCode" id="countryCode" style="width:120px;">
+                  <option value="+33">🇫🇷 +33</option>
+                  <option value="+225">🇨🇮 +225</option>
+                  <option value="+221">🇸🇳 +221</option>
+                  <option value="+1">🇺🇸 +1</option>
+                  <option value="+81">🇯🇵 +81</option>
+                </select>
+                <input type="tel" id="tel" placeholder="Numéro" style="width:100%;">
+              </div>
+
+              <label for="date">Date:</label>
+              <div class="field"><input type="date" id="date"></div>
+
+              <label for="email">E-mail:</label>
+              <div class="field"><input type="email" id="email" placeholder="votre@email.com"></div>
+
+              <label><span class="muted">Que souhaitez-vous échanger</span></label>
+              <div class="field"><hr></div>
+
+              <label for="devise">Choisissez une devise:</label>
+              <div class="field">
+                <select name="devise" id="devise">
+                  <option value="usd">Dollars américain (USD)</option>
+                  <option value="euro">Euro (EUR)</option>
+                  <option value="xof">FCFA (XOF)</option>
+                  <option value="jpy">Yen japonais (JPY)</option>
+                </select>
+              </div>
+
+              <label for="montant">Montant:</label>
+              <div class="field"><input type="text" placeholder="Entrez un montant" name="montant" id="montant"></div>
+
+              <label for="deviseTo">Vous recevrez en:</label>
+              <div class="field">
+                <select name="deviseTo" id="deviseTo">
+                  <option value="usd">Dollars américain (USD)</option>
+                  <option value="euro">Euro (EUR)</option>
+                  <option value="xof">FCFA (XOF)</option>
+                  <option value="jpy">Yen japonais (JPY)</option>
+                </select>
+              </div>
+
+              <label></label>
+              <div class="field actions">
+                <button type="button" onclick="convertir()">Echanger</button>
+                <button type="button" class="secondary" onclick="toggleMode()">Basculer mode</button>
+                <span id="modeLabel" class="mode-label">Mode: server</span>
+              </div>
+
+              <label><b>Echange effectué</b></label>
+              <div class="field"><input type="text" placeholder="Montant reçu" name="resultat" readonly class="result-field"></div>
+            </div>
+          </fieldset>
+        </form>
+
+        <div id="apiLog" class="api-log" aria-live="polite"></div>
+      </section>
+
+      <div class="footer-note">Petite app de démonstration — taux indicatifs</div>
+    </div>
+
+    <script>
+      // Mode par défaut: 'client' (JS local). 'server' utilisera l'API Flask /convert
+      let mode = 'server';
+
+      function toggleMode() {
+        mode = (mode === 'server') ? 'client' : 'server';
+        document.getElementById('modeLabel').textContent = 'Mode: ' + mode;
+      }
+
+      function showApiLog(text){
+        const el = document.getElementById('apiLog');
+        el.textContent = text || '';
+        if(text) el.classList.add('show'); else el.classList.remove('show');
+      }
+
+      async function convertir() {
+        const montant = document.f.montant.value;
+        const devise = document.f.devise.value;
+        const deviseTo = document.f.deviseTo.value;
+
+        // Validation stricte du montant
+        const montantField = document.getElementById('montant');
+        montantField.classList.remove('input-error');
+        if (!montant || isNaN(montant) || Number(montant) <= 0) {
+          montantField.classList.add('input-error');
+          alert('Entrez un montant valide (> 0)');
+          return;
+        }
+
+        if (devise === deviseTo) {
+          document.f.resultat.value = 'Les devises sont identiques';
+          return;
+        }
+
+        if (mode === 'client') {
+          // fallback: conversion locale
+          const rates = {
+            euro: { usd: 1.03, xof: 655, jpy: 160.5 },
+            usd: { euro: 1/1.03, xof: 600, jpy: 146.5 },
+            xof: { euro: 1/655, usd: 1/600, jpy: 0.245 },
+            jpy: { euro: 1/160.5, usd: 1/146.5, xof: 1/0.245 }
+          };
+          const res = parseFloat(montant) * rates[devise][deviseTo];
+          const resultField = document.f.resultat;
+          resultField.value = 'Résultat: ' + res.toFixed(2) + ' ' + deviseTo;
+          resultField.classList.add('result-success');
+          setTimeout(()=> resultField.classList.remove('result-success'), 900);
+          showApiLog('Conversion effectuée localement');
+        } else {
+          // appel à l'API Flask
+          try {
+            const params = new URLSearchParams({ amount: montant, from: devise, to: deviseTo });
+            const apiUrl = 'http://127.0.0.1:5000/convert?' + params.toString();
+            console.log('Calling API:', apiUrl);
+            showApiLog('Appel API: ' + apiUrl);
+            const resp = await fetch(apiUrl);
+            const data = await resp.json();
+            console.log('API response', resp.status, data);
+            if (resp.ok) {
+              const resultField = document.f.resultat;
+              resultField.value = 'Résultat: ' + data.result + ' ' + data.to;
+              resultField.classList.add('result-success');
+              showApiLog('Succès: ' + JSON.stringify(data));
+              const btn = document.querySelector('button[onclick="convertir()"]');
+              if(btn){ btn.classList.add('btn-animate'); setTimeout(()=> btn.classList.remove('btn-animate'), 900); }
+              setTimeout(()=> resultField.classList.remove('result-success'), 900);
+            } else {
+              console.error('API error', data);
+              showApiLog('Erreur API: ' + (data.error || JSON.stringify(data)));
+              alert('Erreur API: ' + (data.error || JSON.stringify(data)));
+            }
+          } catch (err) {
+            console.error('Fetch failed', err);
+            showApiLog('Erreur de connexion: ' + err.message);
+            alert('Erreur de connexion à l\'API: ' + err.message + '\nVoir la page pour plus de détails.');
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
